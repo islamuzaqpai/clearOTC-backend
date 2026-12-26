@@ -20,19 +20,18 @@ func NewUserHandler(service UserService) *UserHandler {
 	return &UserHandler{service: service}
 }
 
-func (h *UserHandler) Register(w http.ResponseWriter, r *http.Request) {
+func (h *UserHandler) Register(w http.ResponseWriter, r *http.Request) error {
 	var req models.CreateUserParams
 
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		httpx.WriteError(w, http.StatusBadRequest, "Bad Request") //ю  знуть кастомные ошибки
-		return
+		return err
 	}
 
 	res, err := h.service.Register(r.Context(), &req)
 	if err != nil {
-		httpx.WriteError(w, http.StatusInternalServerError, "failed to register")
-		return
+		return err
 	}
 
 	httpx.WriteJSON(w, http.StatusCreated, res)
+	return nil
 }
