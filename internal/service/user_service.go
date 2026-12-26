@@ -16,7 +16,7 @@ type UserService struct {
 	repository UserRepository
 }
 
-func NewService(repository UserRepository) *UserService {
+func NewUserService(repository UserRepository) *UserService {
 	return &UserService{repository: repository}
 }
 
