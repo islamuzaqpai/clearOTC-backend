@@ -24,7 +24,7 @@ func (h *UserHandler) Register(w http.ResponseWriter, r *http.Request) error {
 	var req models.CreateUserParams
 
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		return err
+		return fmt.Errorf("%w: %v", apperror.ErrInvalidInput, err)
 	}
 
 	res, err := h.service.Register(r.Context(), &req)
