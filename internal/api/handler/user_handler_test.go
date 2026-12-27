@@ -1,6 +1,8 @@
 package handler
 
 import (
+	"ClearOTC/internal/api/httpx"
+	"ClearOTC/internal/apperror"
 	"ClearOTC/internal/models"
 	"context"
 	"encoding/json"
@@ -16,13 +18,31 @@ type userServiceMock struct {
 	err     error
 	called  bool
 	gotUser *models.CreateUserParams
+
+	loginResult *models.LoginRes
+	loginErr    error
+	loginCalled bool
+	loginParams *models.LoginParams
 }
 
-func (m *userServiceMock) Register(ctx context.Context, req *models.CreateUserParams) (*models.UserRes, error) {
+func (m *userServiceMock) Register(
+	ctx context.Context,
+	req *models.CreateUserParams,
+) (*models.UserRes, error) {
 	m.called = true
 	m.gotUser = req
 
 	return m.result, m.err
+}
+
+func (m *userServiceMock) Login(
+	ctx context.Context,
+	req *models.LoginParams,
+) (*models.LoginRes, error) {
+	m.loginCalled = true
+	m.loginParams = req
+
+	return m.loginResult, m.loginErr
 }
 
 func TestUserHandler_Register(t *testing.T) {
@@ -75,7 +95,7 @@ func TestUserHandler_Register(t *testing.T) {
 				err:    tt.serviceErr,
 			}
 
-			handler := NewUserHandler(mock)
+			userHandler := NewUserHandler(mock)
 
 			req := httptest.NewRequest(
 				http.MethodPost,
@@ -85,21 +105,29 @@ func TestUserHandler_Register(t *testing.T) {
 
 			rec := httptest.NewRecorder()
 
-			err := handler.Register(rec, req)
+			err := userHandler.Register(rec, req)
 
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("expected error: %v, got: %v", tt.wantErr, err)
 			}
 
 			if mock.called != tt.wantCalled {
-				t.Errorf("expected service called: %v, got: %v", tt.wantCalled, mock.called)
+				t.Errorf(
+					"expected service called: %v, got: %v",
+					tt.wantCalled,
+					mock.called,
+				)
 			}
 
 			if tt.statusCode != 0 && rec.Code != tt.statusCode {
-				t.Errorf("expected status %d, got %d", tt.statusCode, rec.Code)
+				t.Errorf(
+					"expected status %d, got %d",
+					tt.statusCode,
+					rec.Code,
+				)
 			}
 
-			if tt.name == "successful registration" {
+			if tt.serviceResult != nil {
 				var got models.UserRes
 
 				if err := json.NewDecoder(rec.Body).Decode(&got); err != nil {
@@ -129,7 +157,129 @@ func TestUserHandler_Register(t *testing.T) {
 				}
 
 				if *mock.gotUser != *tt.wantUser {
-					t.Errorf("expected user params %+v, got %+v", tt.wantUser, mock.gotUser)
+					t.Errorf(
+						"expected user params %+v, got %+v",
+						tt.wantUser,
+						mock.gotUser,
+					)
+				}
+			}
+		})
+	}
+}
+
+func TestUserHandler_Login(t *testing.T) {
+	tests := []struct {
+		name              string
+		body              string
+		loginResult       *models.LoginRes
+		loginErr          error
+		wantStatus        int
+		wantToken         string
+		wantServiceCalled bool
+		wantEmail         string
+		wantPassword      string
+	}{
+		{
+			name: "successful login",
+			body: `{"email":"test@example.com","password":"password123"}`,
+			loginResult: &models.LoginRes{
+				AccessToken: "test.jwt.token",
+			},
+			wantStatus:        http.StatusOK,
+			wantToken:         "test.jwt.token",
+			wantServiceCalled: true,
+			wantEmail:         "test@example.com",
+			wantPassword:      "password123",
+		},
+		{
+			name:              "invalid JSON",
+			body:              `{"email":`,
+			wantStatus:        http.StatusBadRequest,
+			wantServiceCalled: false,
+		},
+		{
+			name:              "invalid credentials",
+			body:              `{"email":"test@example.com","password":"wrong"}`,
+			loginErr:          apperror.ErrInvalidCredentials,
+			wantStatus:        http.StatusUnauthorized,
+			wantServiceCalled: true,
+			wantEmail:         "test@example.com",
+			wantPassword:      "wrong",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			service := &userServiceMock{
+				loginResult: tt.loginResult,
+				loginErr:    tt.loginErr,
+			}
+
+			userHandler := NewUserHandler(service)
+
+			req := httptest.NewRequest(
+				http.MethodPost,
+				"/users/login",
+				strings.NewReader(tt.body),
+			)
+
+			rec := httptest.NewRecorder()
+
+			handler := httpx.ErrorMiddleware(userHandler.Login)
+			handler.ServeHTTP(rec, req)
+
+			if rec.Code != tt.wantStatus {
+				t.Errorf(
+					"expected status %d, got %d",
+					tt.wantStatus,
+					rec.Code,
+				)
+			}
+
+			if service.loginCalled != tt.wantServiceCalled {
+				t.Errorf(
+					"expected service called: %v, got: %v",
+					tt.wantServiceCalled,
+					service.loginCalled,
+				)
+			}
+
+			if tt.wantToken != "" {
+				var response models.LoginRes
+
+				if err := json.NewDecoder(rec.Body).Decode(&response); err != nil {
+					t.Fatalf("failed to decode response: %v", err)
+				}
+
+				if response.AccessToken != tt.wantToken {
+					t.Errorf(
+						"expected token %q, got %q",
+						tt.wantToken,
+						response.AccessToken,
+					)
+				}
+			}
+
+			if tt.wantServiceCalled {
+				if service.loginParams == nil {
+					t.Fatal("expected login params, got nil")
+				}
+
+				if service.loginParams.Email != tt.wantEmail {
+					t.Errorf(
+						"expected email %s, got %s",
+						tt.wantEmail,
+						service.loginParams.Email,
+					)
+				}
+
+				if service.loginParams.Password != tt.wantPassword {
+					t.Errorf(
+						"expected password %s, got %s",
+						tt.wantPassword,
+						service.loginParams.Password,
+					)
 				}
 			}
 		})

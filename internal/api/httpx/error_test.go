@@ -85,8 +85,8 @@ func TestHandleError(t *testing.T) {
 				t.Fatalf("failed to decode response body: %v", err)
 			}
 
-			if body["message"] != tt.message {
-				t.Errorf("expected message %q, got %q", tt.message, body["message"])
+			if body["error"] != tt.message {
+				t.Errorf("expected error %q, got %q", tt.message, body["error"])
 			}
 		})
 	}

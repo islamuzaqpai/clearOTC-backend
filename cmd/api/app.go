@@ -29,7 +29,7 @@ func Run() error {
 	}
 
 	userRepo := repository.NewUserRepo(pool)
-	userService := service.NewUserService(userRepo)
+	userService := service.NewUserService(userRepo, cfg.JWTSecret)
 	userHandler := handler.NewUserHandler(userService)
 	router := api.NewRouter(userHandler)
 
