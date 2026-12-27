@@ -19,6 +19,7 @@ func NewRouter(userHandler *handler.UserHandler) *HTTPRouter {
 
 	mux.HandleFunc("GET /health", handler.HealthCheck)
 	mux.Handle("POST /users/register", httpx.ErrorMiddleware(userHandler.Register))
+	mux.Handle("POST /users/login", httpx.ErrorMiddleware(userHandler.Login))
 
 	return &HTTPRouter{Handler: mux}
 }

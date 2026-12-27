@@ -40,6 +40,10 @@ func HandleError(w http.ResponseWriter, err error) {
 
 	case errors.Is(err, apperror.ErrInvalidInput):
 		WriteError(w, http.StatusBadRequest, "Invalid input")
+	case errors.Is(err, apperror.ErrRequiredField),
+		errors.Is(err, apperror.ErrInvalidEmail),
+		errors.Is(err, apperror.ErrInvalidPassword):
+		WriteError(w, http.StatusBadRequest, "Invalid input")
 
 	default:
 		WriteError(w, http.StatusInternalServerError, "Internal Server Error")
