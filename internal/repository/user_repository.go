@@ -49,3 +49,28 @@ func (r *UserRepository) Create(ctx context.Context, user *models.User) error {
 
 	return nil
 }
+
+func (r *UserRepository) GetUserByEmail(ctx context.Context, email string) (*models.User, error) {
+	query := `SELECT id, name, lastname, email, password_hash, created_at, updated_at FROM clearotc.users WHERE email = $1 AND deleted_at IS NULL`
+
+	var user models.User
+	err := r.pool.QueryRow(ctx, query, email).Scan(
+		&user.ID,
+		&user.Name,
+		&user.Lastname,
+		&user.Email,
+		&user.PasswordHash,
+		&user.CreatedAt,
+		&user.UpdatedAt,
+	)
+
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, apperror.ErrUserNotFound
+		}
+
+		return nil, fmt.Errorf("failed to get user by email: %w", err)
+	}
+
+	return &user, nil
+}
